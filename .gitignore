@@ -1,0 +1,84 @@
+# --- Project-Specific Directories & Artifacts ---
+# Ignore large datasets, model weights, and training logs, but keep folder structure
+checkpoints/*
+!checkpoints/.gitkeep
+
+data/*
+!data/.gitkeep
+
+experiments/*
+!experiments/.gitkeep
+
+reports/*
+!reports/.gitkeep
+
+# Common ML model & checkpoint extensions (if saved outside checkpoints/)
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.onnx
+*.h5
+*.bin
+
+# --- Environment Variables & Secrets ---
+# Keep .env.example tracked, ignore actual .env files
+.env
+.env.*
+!.env.example
+
+# --- Python & uv ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+# Virtual environments (uv default is .venv)
+.venv/
+venv/
+ENV/
+env/
+
+# Packaging & build artifacts (src-layout)
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# --- Testing, Linting & Type Checking ---
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+.mypy_cache/
+.ruff_cache/
+.pytype/
+
+# --- Jupyter Notebooks ---
+.ipynb_checkpoints/
+*/.ipynb_checkpoints/*
+
+# --- IDEs & OS (VS Code / Windows) ---
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+.idea/
+Thumbs.db
+Desktop.ini
+.DS_Store
