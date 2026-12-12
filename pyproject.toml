@@ -1,0 +1,55 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tracer"
+version = "0.1.0"
+description = "Detection and protection research toolkit for Stable Diffusion laundered and synthetic images."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=1.26",
+    "pandas>=2.2",
+    "pillow>=10.2",
+    "pydantic>=2.6",
+    "pyyaml>=6.0",
+    "scikit-learn>=1.4",
+    "scipy>=1.12",
+]
+
+[project.optional-dependencies]
+vision = [
+    "accelerate>=0.27",
+    "diffusers>=0.27",
+    "efficientnet-pytorch>=0.7.1",
+    "lpips>=0.1.4",
+    "safetensors>=0.4",
+    "timm>=0.9",
+    "torch>=2.2",
+    "torchvision>=0.17",
+    "transformers>=4.38",
+]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.4",
+]
+
+[project.scripts]
+tracer = "tracer.cli.main:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

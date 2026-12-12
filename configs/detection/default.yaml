@@ -1,0 +1,57 @@
+splitting:
+  train_ratio: 0.6
+  fusion_ratio: 0.2
+  test_ratio: 0.2
+  protocol: "A"
+  held_out_generators:
+    - "sdxl"
+  held_out_strengths:
+    - 0.05
+    - 0.20
+  stress_strengths:
+    - 0.30
+    - 0.50
+  held_out_cameras: []
+  held_out_contributors: []
+  seed: 42
+
+base_detector:
+  stage1_checkpoint: "checkpoints/synth_vs_real.pth"
+  stage2_checkpoint: "checkpoints/fully-synth_vs_laundered.pth"
+  num_patches: 800
+  m_top: 600
+  patch_size: 96
+  batch_size: 200
+  device: "cuda:0"
+  seed: 21
+
+echo:
+  num_crops: 8
+  crop_size: 512
+  seed: 21
+  use_lpips: false
+  primary_probe: "sd15_vae"
+  probes:
+    - name: "sd15_vae"
+      model_id: "stabilityai/sd-vae-ft-mse"
+      device: "cuda:0"
+      precision: "fp16"
+      batch_size: 4
+
+spectral:
+  crop_size: 512
+  num_radial_bins: 16
+  use_hann_window: true
+
+fusion:
+  mode: "row4_base_echo_spectral"
+  c_reg: 1.0
+  raw_is_logit: true
+  tau_lo: 0.35
+  tau_hi: 0.65
+  stage2_threshold: 0.50
+  disagreement_threshold: 0.50
+
+evaluation:
+  n_boot: 500
+  seed: 42
