@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+from tracer.common.dataset_prep import (
+    build_postprocess_variants,
+    merge_manifests,
+    prepare_real_directory,
+)
 from tracer.common.image_prep import (
     NuisanceReport,
     compute_sha256,
@@ -37,6 +42,7 @@ __all__ = [
     "SplitConfig",
     "SplitName",
     "assign_splits",
+    "build_postprocess_variants",
     "compute_sha256",
     "crop_to_multiple_of_8",
     "extract_camera_model",
@@ -44,6 +50,8 @@ __all__ = [
     "load_manifest",
     "make_downscale_variant",
     "make_family_id",
+    "merge_manifests",
+    "prepare_real_directory",
     "save_jpeg_variant",
     "save_manifest",
     "validate_nuisance_balance",

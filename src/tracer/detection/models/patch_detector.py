@@ -163,7 +163,9 @@ class PatchEfficientNetDetector:
         )
 
         tensors = [
-            self.normalizer(torch.from_numpy(patch).permute(2, 0, 1).float().div_(255.0))
+            self.normalizer(
+                torch.from_numpy(np.ascontiguousarray(patch)).permute(2, 0, 1).float().div_(255.0)
+            )
             for patch in patches
         ]
         batch_tensor = torch.stack(tensors, dim=0)

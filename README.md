@@ -68,9 +68,31 @@ pip install -e ".[vision,dev]"
 
 ---
 
-## Quick Check
+## Quick Check & Detection CLI
 
 ```bash
 tracer doctor
 pytest
+```
+
+End-to-end detection workflow:
+
+```bash
+# 1. Ingest real camera photos (crop to multiples of 8) and optional robustness copies
+tracer prepare --real-dir data/raw_real --postprocess-out-dir data/postprocess --out data/manifest.jsonl
+
+# 2. Assign leak-free train / fusion / test splits
+tracer split --manifest data/manifest.jsonl --out data/split_manifest.jsonl --config configs/detection/default.yaml
+
+# 3. (Optional, GPU) Train or fine-tune Stage 1 & Stage 2 base detectors on the train split
+tracer train-base --manifest data/split_manifest.jsonl --stage real_vs_synthetic --out checkpoints/synth_vs_real.pth
+tracer train-base --manifest data/split_manifest.jsonl --stage fully_synth_vs_laundered --out checkpoints/fully-synth_vs_laundered.pth
+
+# 4. Extract base, echo, and spectral features
+tracer extract --manifest data/split_manifest.jsonl --out experiments/features.csv --config configs/detection/default.yaml
+
+# 5. Run one-day pre-check, ablation evaluation, and single-image prediction
+tracer precheck --manifest data/split_manifest.jsonl --features experiments/features.csv
+tracer evaluate --features experiments/features.csv --out reports/ablation.csv --model-out checkpoints/fusion.joblib
+tracer predict --image path/to/image.png --model checkpoints/fusion.joblib
 ```
