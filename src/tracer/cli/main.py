@@ -70,6 +70,27 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers = parser.add_subparsers(dest="command")
     subparsers.add_parser("doctor", help="Check Python and package availability.")
 
+    prep_p = subparsers.add_parser(
+        "prepare",
+        help="Prepare real photos (crop to 8x), merge manifests, and build robustness variants.",
+    )
+    prep_p.add_argument("--out", required=True, help="Output manifest path (.jsonl/.json/.csv).")
+    prep_p.add_argument("--real-dir", default=None, help="Folder of unedited real photos.")
+    prep_p.add_argument("--real-out-dir", default=None, help="Destination for 8x-cropped PNGs.")
+    prep_p.add_argument("--contributor", default=None, help="Contributor name for real photos.")
+    prep_p.add_argument(
+        "--extra-manifest",
+        action="append",
+        default=[],
+        help="Existing LaunderLab or synthetic manifest to merge (repeatable).",
+    )
+    prep_p.add_argument(
+        "--postprocess-out-dir",
+        default=None,
+        help="If set, generate JPEG-90 and downscale-0.5 test copies here.",
+    )
+    prep_p.add_argument("--root-dir", default=None, help="Base folder for relative file paths.")
+
     split_p = subparsers.add_parser("split", help="Assign leak-free splits to a manifest.")
     split_p.add_argument("--manifest", required=True, help="Input manifest (.jsonl/.json/.csv).")
     split_p.add_argument("--out", required=True, help="Output manifest with splits assigned.")
@@ -108,6 +129,30 @@ def build_parser() -> argparse.ArgumentParser:
     pred_p.add_argument("--skip-echo", action="store_true", help="Skip frozen-VAE Echo probe.")
     pred_p.add_argument("--skip-spectral", action="store_true", help="Skip FFT spectral step.")
 
+    train_p = subparsers.add_parser(
+        "train-base",
+        help="Train Stage 1 or Stage 2 EfficientNet-B4 base detector on the train split.",
+    )
+    train_p.add_argument("--manifest", required=True, help="Split manifest path.")
+    train_p.add_argument(
+        "--stage",
+        choices=("real_vs_synthetic", "fully_synth_vs_laundered"),
+        required=True,
+        help="Which base detector stage to train.",
+    )
+    train_p.add_argument("--out", default=None, help="Output .pth checkpoint path.")
+    train_p.add_argument("--root-dir", default=None, help="Base folder for relative image paths.")
+    train_p.add_argument("--epochs", type=int, default=5, help="Number of training epochs.")
+    train_p.add_argument("--batch-size", type=int, default=32, help="Patch mini-batch size.")
+    train_p.add_argument("--patches-per-image", type=int, default=16, help="Patches per image.")
+    train_p.add_argument("--lr", type=float, default=1e-4, help="AdamW learning rate.")
+    train_p.add_argument("--device", default="cuda:0", help="Training device (cuda:0 or cpu).")
+    train_p.add_argument(
+        "--no-pretrained",
+        action="store_true",
+        help="Initialize EfficientNet-B4 without ImageNet pretrained weights.",
+    )
+
     return parser
 
 
@@ -118,6 +163,21 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.command == "doctor":
         return _print_doctor_report()
+
+    if args.command == "prepare":
+        from tracer.detection.pipeline import prepare_dataset_manifest
+
+        manifest = prepare_dataset_manifest(
+            args.out,
+            real_dir=args.real_dir,
+            real_out_dir=args.real_out_dir,
+            contributor=args.contributor,
+            extra_manifests=args.extra_manifest,
+            postprocess_out_dir=args.postprocess_out_dir,
+            root_dir=args.root_dir,
+        )
+        print(json.dumps({"records": len(manifest), "output": args.out}, indent=2))
+        return 0
 
     if args.command == "split":
         from tracer.detection.config import load_detection_config
@@ -187,6 +247,24 @@ def main(argv: Sequence[str] | None = None) -> int:
             run_spectral=not args.skip_spectral,
         )
         print(json.dumps(result, indent=2))
+        return 0
+
+    if args.command == "train-base":
+        from tracer.detection.pipeline import train_base_from_manifest
+
+        history = train_base_from_manifest(
+            args.manifest,
+            stage=args.stage,
+            output_checkpoint=args.out,
+            root_dir=args.root_dir,
+            epochs=args.epochs,
+            batch_size=args.batch_size,
+            patches_per_image=args.patches_per_image,
+            lr=args.lr,
+            device=args.device,
+            pretrained_backbone=not args.no_pretrained,
+        )
+        print(json.dumps(history, indent=2))
         return 0
 
     parser.print_help()

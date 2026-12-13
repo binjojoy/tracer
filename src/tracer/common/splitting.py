@@ -84,15 +84,51 @@ def _family_forced_to_test(
     return all(_is_test_only_record(record, config) for record in family_records)
 
 
+def _assign_stratum_splits(
+    stratum_ids: list[str],
+    forced_test_ids: set[str],
+    cfg: SplitConfig,
+    rng: random.Random,
+) -> dict[str, SplitName]:
+    """Assign `train`, `fusion`, and `test` within one family stratum."""
+    result: dict[str, SplitName] = {fid: "test" for fid in stratum_ids if fid in forced_test_ids}
+    assignable = [fid for fid in stratum_ids if fid not in forced_test_ids]
+    rng.shuffle(assignable)
+
+    total = len(stratum_ids)
+    forced_count = total - len(assignable)
+    desired_test = round(total * cfg.test_ratio)
+    remaining_test = max(0, min(len(assignable), desired_test - forced_count))
+
+    remaining_pool = len(assignable) - remaining_test
+    train_fusion_sum = cfg.train_ratio + cfg.fusion_ratio
+    if remaining_pool > 0 and train_fusion_sum > 0:
+        n_train = round(remaining_pool * (cfg.train_ratio / train_fusion_sum))
+        n_train = min(remaining_pool, max(0, n_train))
+    else:
+        n_train = 0
+    n_fusion = remaining_pool - n_train
+
+    for idx, fam_id in enumerate(assignable):
+        if idx < n_train:
+            result[fam_id] = "train"
+        elif idx < n_train + n_fusion:
+            result[fam_id] = "fusion"
+        else:
+            result[fam_id] = "test"
+
+    return result
+
+
 def assign_splits(
     records: Iterable[ManifestRecord],
     config: SplitConfig | None = None,
 ) -> list[ManifestRecord]:
     """Assign `train`, `fusion`, and `test` splits without source-family leakage.
 
-    Records belonging to `train` or `fusion` families that use held-out generators
-    or strengths are given `split=None` so they neither enter `train`/`fusion` nor
-    leak a training source photo into `test`.
+    Stratifies between real/laundered families and synthetic-only families so each
+    split keeps balanced classes, while keeping held-out cameras, contributors,
+    generators, and strengths isolated from `train` and `fusion`.
     """
     cfg = config or SplitConfig()
     record_list = [record.model_copy() for record in records]
@@ -104,39 +140,22 @@ def assign_splits(
         families[record.parent_image_id].append(record)
 
     family_ids = sorted(families.keys())
-    family_split: dict[str, SplitName] = {}
-    assignable_ids: list[str] = []
+    forced_test_ids = {
+        fam_id for fam_id in family_ids if _family_forced_to_test(families[fam_id], cfg)
+    }
 
+    camera_families: list[str] = []
+    synthetic_families: list[str] = []
     for fam_id in family_ids:
-        if _family_forced_to_test(families[fam_id], cfg):
-            family_split[fam_id] = "test"
+        if all(rec.label_class == "synthetic" for rec in families[fam_id]):
+            synthetic_families.append(fam_id)
         else:
-            assignable_ids.append(fam_id)
+            camera_families.append(fam_id)
 
     rng = random.Random(cfg.seed)
-    rng.shuffle(assignable_ids)
-
-    total_families = len(family_ids)
-    forced_test_count = total_families - len(assignable_ids)
-    desired_test = round(total_families * cfg.test_ratio)
-    remaining_test = max(0, min(len(assignable_ids), desired_test - forced_test_count))
-
-    remaining_pool = len(assignable_ids) - remaining_test
-    train_fusion_sum = cfg.train_ratio + cfg.fusion_ratio
-    if remaining_pool > 0 and train_fusion_sum > 0:
-        n_train = round(remaining_pool * (cfg.train_ratio / train_fusion_sum))
-        n_train = min(remaining_pool, max(0, n_train))
-    else:
-        n_train = 0
-    n_fusion = remaining_pool - n_train
-
-    for idx, fam_id in enumerate(assignable_ids):
-        if idx < n_train:
-            family_split[fam_id] = "train"
-        elif idx < n_train + n_fusion:
-            family_split[fam_id] = "fusion"
-        else:
-            family_split[fam_id] = "test"
+    family_split: dict[str, SplitName] = {}
+    family_split.update(_assign_stratum_splits(camera_families, forced_test_ids, cfg, rng))
+    family_split.update(_assign_stratum_splits(synthetic_families, forced_test_ids, cfg, rng))
 
     for record in record_list:
         base_split = family_split[record.parent_image_id]

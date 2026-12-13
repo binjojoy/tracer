@@ -8,6 +8,7 @@ from typing import Mapping, Sequence
 
 import numpy as np
 import pandas as pd
+from scipy.stats import rankdata
 from sklearn.metrics import balanced_accuracy_score, roc_auc_score, roc_curve
 from sklearn.model_selection import StratifiedKFold
 
@@ -109,6 +110,16 @@ def compute_binary_metrics(
     )
 
 
+def _fast_roc_auc(y_true: np.ndarray, y_score: np.ndarray) -> float:
+    """Exact ROC AUC via Mann-Whitney U statistic with average tie handling."""
+    pos_mask = y_true == 1
+    n_pos = int(np.sum(pos_mask))
+    n_neg = int(y_true.size - n_pos)
+    ranks = rankdata(y_score, method="average")
+    pos_rank_sum = float(np.sum(ranks[pos_mask]))
+    return (pos_rank_sum - 0.5 * n_pos * (n_pos + 1)) / float(n_pos * n_neg)
+
+
 def bootstrap_auc_ci(
     y_true: Sequence[int] | np.ndarray,
     y_prob: Sequence[float] | np.ndarray,
@@ -128,12 +139,12 @@ def bootstrap_auc_ci(
 
     rng = np.random.default_rng(seed)
     if group_ids is None:
-        clusters = [[idx] for idx in range(y_t.size)]
+        clusters = [np.array([idx], dtype=np.int64) for idx in range(y_t.size)]
     else:
         grouped: dict[str, list[int]] = defaultdict(list)
         for idx, gid in enumerate(group_ids):
             grouped[gid].append(idx)
-        clusters = list(grouped.values())
+        clusters = [np.asarray(idxs, dtype=np.int64) for idxs in grouped.values()]
 
     n_clusters = len(clusters)
     aucs: list[float] = []
@@ -141,9 +152,10 @@ def bootstrap_auc_ci(
         sampled_clusters = rng.integers(0, n_clusters, size=n_clusters)
         sample_idx = np.concatenate([clusters[c] for c in sampled_clusters])
         draw_y = y_t[sample_idx]
-        if np.unique(draw_y).size < 2:
+        n_pos = int(np.sum(draw_y == 1))
+        if n_pos == 0 or n_pos == draw_y.size:
             continue
-        aucs.append(float(roc_auc_score(draw_y, y_p[sample_idx])))
+        aucs.append(_fast_roc_auc(draw_y, y_p[sample_idx]))
 
     if not aucs:
         raise ValueError("Bootstrap failed to produce any two-class resamples.")
